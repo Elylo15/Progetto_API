@@ -284,3 +284,30 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
   .page { padding: 16px 12px 80px; }
   .hide-mobile { display: none !important; }
 }
+
+/* ─── Privacy blur — solo valori numerici ────────────────────── */
+[data-blurred="true"] .saldo-hero__value,
+[data-blurred="true"] .saldo-breakdown__row span:last-child,
+[data-blurred="true"] .next-compact-val,
+[data-blurred="true"] .flow-value,
+[data-blurred="true"] .revolut-growth__val,
+[data-blurred="true"] .pron-val,
+[data-blurred="true"] .daily-chip,
+[data-blurred="true"] .amount,
+[data-blurred="true"] .exp-amount,
+[data-blurred="true"] .footer-total,
+[data-blurred="true"] .exp-summary__val,
+[data-blurred="true"] .summary-strip__amount,
+[data-blurred="true"] .stat-box__val,
+[data-blurred="true"] .bc-actual,
+[data-blurred="true"] .bc-budget,
+[data-blurred="true"] .savings-preview__val,
+[data-blurred="true"] .budget-row__spent-val,
+[data-blurred="true"] .settings-header__total strong,
+[data-blurred="true"] .summary-strip__bar-label,
+[data-blurred="true"] .bc-pct,
+[data-blurred="true"] .bc-left {
+  filter: blur(6px);
+  user-select: none;
+  transition: filter .2s ease;
+}

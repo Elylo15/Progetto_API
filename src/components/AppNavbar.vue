@@ -57,21 +57,35 @@ const navLinks = [
       </button>
     </div>
 
+    <!-- Blur toggle -->
+    <button
+      class="theme-toggle"
+      :class="{ 'blur-active': theme.blurred }"
+      @click="theme.toggleBlur"
+      :title="theme.blurred ? 'Mostra dati' : 'Nascondi dati'"
+    >
+      <!-- Eye-off (blurred) -->
+      <svg v-if="theme.blurred" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94"/>
+        <path d="M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19"/>
+        <line x1="1" y1="1" x2="23" y2="23"/>
+      </svg>
+      <!-- Eye (not blurred) -->
+      <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+        <circle cx="12" cy="12" r="3"/>
+      </svg>
+    </button>
+
     <!-- Theme toggle -->
     <button class="theme-toggle" @click="theme.toggle" :title="theme.dark ? 'Passa a tema chiaro' : 'Passa a tema scuro'">
-      <!-- Sun icon (shown in dark mode) -->
       <svg v-if="theme.dark" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <circle cx="12" cy="12" r="5"/>
-        <line x1="12" y1="1" x2="12" y2="3"/>
-        <line x1="12" y1="21" x2="12" y2="23"/>
-        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
-        <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
-        <line x1="1" y1="12" x2="3" y2="12"/>
-        <line x1="21" y1="12" x2="23" y2="12"/>
-        <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
-        <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+        <line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/>
+        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+        <line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/>
+        <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
       </svg>
-      <!-- Moon icon (shown in light mode) -->
       <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
       </svg>
@@ -167,6 +181,7 @@ const navLinks = [
   flex-shrink: 0;
 }
 .theme-toggle:hover { background: var(--border); color: var(--text); }
+.blur-active { background: var(--primary) !important; color: #fff !important; border-color: var(--primary) !important; }
 
 @media (max-width: 700px) {
   .navbar__logo-text { display: none; }
