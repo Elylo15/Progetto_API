@@ -306,8 +306,9 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 [data-blurred="true"] .settings-header__total strong,
 [data-blurred="true"] .summary-strip__bar-label,
 [data-blurred="true"] .bc-pct,
+[data-blurred="true"] .next-compact-result span:last-child,
 [data-blurred="true"] .bc-left {
-  filter: blur(6px);
+  filter: blur(16px);
   user-select: none;
   transition: filter .2s ease;
 }
