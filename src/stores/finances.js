@@ -24,13 +24,14 @@ export const CATEGORY_COLORS = {
 export const useFinancesStore = defineStore('finances', () => {
 
   // ── State ──
-  const currentMonth     = ref(monthYM())
-  const accounts         = ref([])
-  const fixedExpenses    = ref([])
-  const variableExpenses = ref([])
-  const categoryBudgets  = ref(Object.fromEntries(CATEGORIES.map(c => [c, 0])))
+  const currentMonth           = ref(monthYM())
+  const accounts               = ref([])
+  const fixedExpenses          = ref([])
+  const variableExpenses       = ref([])
+  const incomes                = ref([])
+  const categoryBudgets        = ref(Object.fromEntries(CATEGORIES.map(c => [c, 0])))
   const monthlySavingsTransfer = ref(300)
-  const loading          = ref(true)
+  const loading                = ref(true)
 
   // ── Init: carica tutto da Supabase ──
   async function init() {
@@ -42,17 +43,20 @@ export const useFinancesStore = defineStore('finances', () => {
         { data: variable },
         { data: budgets },
         { data: settings },
+        { data: incs },
       ] = await Promise.all([
         supabase.from('accounts').select('*'),
         supabase.from('fixed_expenses').select('*'),
         supabase.from('variable_expenses').select('*'),
         supabase.from('category_budgets').select('*'),
         supabase.from('settings').select('*'),
+        supabase.from('incomes').select('*'),
       ])
 
       if (accs)     accounts.value = accs.map(a => ({ id: a.id, name: a.name, color: a.color, balance: a.balance, salary: a.salary, isMain: a.is_main, isSavings: a.is_savings }))
       if (fixed)    fixedExpenses.value = fixed.map(e => ({ id: e.id, accountId: e.account_id, category: e.category, name: e.name, amount: e.amount, type: e.type, dayOfMonth: e.day_of_month }))
       if (variable) variableExpenses.value = variable.map(e => ({ id: e.id, accountId: e.account_id, category: e.category, name: e.name, amount: e.amount, type: e.type, date: e.date }))
+      if (incs)     incomes.value = incs.map(e => ({ id: e.id, accountId: e.account_id, category: e.category, name: e.name, amount: e.amount, type: e.type ?? 'entrata', date: e.date }))
       if (budgets)  {
         const b = Object.fromEntries(CATEGORIES.map(c => [c, 0]))
         budgets.forEach(r => { b[r.category] = r.budget })
@@ -75,6 +79,44 @@ export const useFinancesStore = defineStore('finances', () => {
     const [y, m] = currentMonth.value.split('-').map(Number)
     return new Date(y, m, 0).getDate()
   })
+
+  // ── Feature 2: giorno arrivo stipendio ──
+  // Lo stipendio arriva il 1° del mese; se cade di sabato o domenica → venerdì precedente
+  function effectiveSalaryDay(year, month) {
+    const d = new Date(year, month - 1, 1)
+    const dow = d.getDay()
+    if (dow === 6) d.setDate(d.getDate() - 1)  // sabato → venerdì
+    if (dow === 0) d.setDate(d.getDate() - 2)  // domenica → venerdì
+    return d
+  }
+
+  const salaryArrivalDate = computed(() => {
+    const [y, m] = currentMonth.value.split('-').map(Number)
+    return effectiveSalaryDay(y, m)
+  })
+
+  // ── Feature 1: logica banking day con cutoff 8:00 ──
+  function effectiveBankingDay(dayOfMonth, year, month) {
+    const maxDay = new Date(year, month, 0).getDate()
+    const d = new Date(year, month - 1, Math.min(dayOfMonth, maxDay))
+    const dow = d.getDay()
+    if (dow === 6) d.setDate(d.getDate() + 2)
+    if (dow === 0) d.setDate(d.getDate() + 1)
+    return d.getDate()
+  }
+
+  // Restituisce true se la spesa è già stata addebitata:
+  // - bankDay < oggi → già passato
+  // - bankDay === oggi → solo se sono le 8:00 o oltre
+  function isExpensePaid(bankDay, year, month) {
+    const now = new Date()
+    const isCurrentMonth = now.getFullYear() === year && now.getMonth() + 1 === month
+    if (!isCurrentMonth) return true   // mesi passati: tutte pagate
+    const today = now.getDate()
+    if (bankDay < today) return true
+    if (bankDay === today && now.getHours() >= 8) return true
+    return false
+  }
 
   // ── Expense getters ──
   const monthVariableExpenses = computed(() =>
@@ -110,32 +152,32 @@ export const useFinancesStore = defineStore('finances', () => {
     return result
   })
 
+  // ── Entrate (incomes) ──
+  const monthIncomes = computed(() =>
+    incomes.value.filter(e => e.date.startsWith(currentMonth.value))
+  )
+
+  const incomeByAccount = computed(() => {
+    const result = {}
+    accounts.value.forEach(a => { result[a.id] = 0 })
+    monthIncomes.value.forEach(e => { result[e.accountId] = (result[e.accountId] ?? 0) + e.amount })
+    return result
+  })
+
+  const totalMonthIncomes    = computed(() => monthIncomes.value.reduce((s, e) => s + e.amount, 0))
+  const intesaIncomeTotal    = computed(() => incomeByAccount.value[mainAccount.value?.id] ?? 0)
+  const revolutIncomeTotal   = computed(() => incomeByAccount.value[savingsAccount.value?.id] ?? 0)
+
   // ── INTESA logic ──
   const intesaSalary        = computed(() => mainAccount.value?.salary ?? 0)
   const intesaFixedTotal    = computed(() => fixedByAccount.value[mainAccount.value?.id] ?? 0)
   const intesaVariableTotal = computed(() => variableByAccount.value[mainAccount.value?.id] ?? 0)
 
-  function effectiveBankingDay(dayOfMonth, year, month) {
-    const maxDay = new Date(year, month, 0).getDate()
-    const d = new Date(year, month - 1, Math.min(dayOfMonth, maxDay))
-    const dow = d.getDay()
-    if (dow === 6) d.setDate(d.getDate() + 2)
-    if (dow === 0) d.setDate(d.getDate() + 1)
-    return d.getDate()
-  }
-
-  const todayDay = computed(() => {
-    const now = new Date()
-    const [y, m] = currentMonth.value.split('-').map(Number)
-    const isCurrentMonth = now.getFullYear() === y && now.getMonth() + 1 === m
-    return isCurrentMonth ? now.getDate() : 32
-  })
-
   const intesaFixedPaid = computed(() => {
     const [y, m] = currentMonth.value.split('-').map(Number)
     return fixedExpenses.value.filter(e => {
       if (e.accountId !== mainAccount.value?.id) return false
-      return effectiveBankingDay(e.dayOfMonth ?? 1, y, m) < todayDay.value
+      return isExpensePaid(effectiveBankingDay(e.dayOfMonth ?? 1, y, m), y, m)
     })
   })
 
@@ -143,14 +185,15 @@ export const useFinancesStore = defineStore('finances', () => {
     const [y, m] = currentMonth.value.split('-').map(Number)
     return fixedExpenses.value.filter(e => {
       if (e.accountId !== mainAccount.value?.id) return false
-      return effectiveBankingDay(e.dayOfMonth ?? 1, y, m) >= todayDay.value
+      return !isExpensePaid(effectiveBankingDay(e.dayOfMonth ?? 1, y, m), y, m)
     })
   })
 
   const intesaFixedUpcomingTotal = computed(() => intesaFixedUpcoming.value.reduce((s, e) => s + e.amount, 0))
   const intesaFixedPaidTotal     = computed(() => intesaFixedPaid.value.reduce((s, e) => s + e.amount, 0))
 
-  const saldoCalcolato        = computed(() => (mainAccount.value?.balance ?? 0) - intesaVariableTotal.value)
+  // Saldo: saldo reale − spese variabili + entrate extra registrate
+  const saldoCalcolato        = computed(() => (mainAccount.value?.balance ?? 0) - intesaVariableTotal.value + intesaIncomeTotal.value)
   const saldoPrevistoFineMese = computed(() => saldoCalcolato.value - intesaFixedUpcomingTotal.value)
 
   const disponibile = computed(() => intesaSalary.value - intesaFixedTotal.value - monthlySavingsTransfer.value)
@@ -174,7 +217,7 @@ export const useFinancesStore = defineStore('finances', () => {
     const [y, m] = currentMonth.value.split('-').map(Number)
     return fixedExpenses.value.filter(e => {
       if (e.accountId !== savingsAccount.value?.id) return false
-      return effectiveBankingDay(e.dayOfMonth ?? 1, y, m) < todayDay.value
+      return isExpensePaid(effectiveBankingDay(e.dayOfMonth ?? 1, y, m), y, m)
     })
   })
 
@@ -182,12 +225,12 @@ export const useFinancesStore = defineStore('finances', () => {
     const [y, m] = currentMonth.value.split('-').map(Number)
     return fixedExpenses.value.filter(e => {
       if (e.accountId !== savingsAccount.value?.id) return false
-      return effectiveBankingDay(e.dayOfMonth ?? 1, y, m) >= todayDay.value
+      return !isExpensePaid(effectiveBankingDay(e.dayOfMonth ?? 1, y, m), y, m)
     })
   })
 
   const revolutFixedUpcomingTotal = computed(() => revolutFixedUpcoming.value.reduce((s, e) => s + e.amount, 0))
-  const saldoCalcolatoRevolut     = computed(() => (savingsAccount.value?.balance ?? 0) - revolutVariableTotal.value)
+  const saldoCalcolatoRevolut     = computed(() => (savingsAccount.value?.balance ?? 0) - revolutVariableTotal.value + revolutIncomeTotal.value)
   const saldoPrevistoRevolut      = computed(() => saldoCalcolatoRevolut.value - revolutFixedUpcomingTotal.value)
 
   // ── Totali globali ──
@@ -245,7 +288,7 @@ export const useFinancesStore = defineStore('finances', () => {
   function setCurrentMonth(ym) { currentMonth.value = ym }
 
   async function addVariableExpense({ date, accountId, category, name, amount, type }) {
-    const id     = crypto.randomUUID()
+    const id      = crypto.randomUUID()
     const amount_ = Math.round(amount * 100) / 100
     variableExpenses.value.push({ id, date, accountId, category, name: name.trim(), amount: amount_, type })
     await supabase.from('variable_expenses').insert({
@@ -267,6 +310,31 @@ export const useFinancesStore = defineStore('finances', () => {
   async function deleteVariableExpense(id) {
     variableExpenses.value = variableExpenses.value.filter(e => e.id !== id)
     await supabase.from('variable_expenses').delete().eq('id', id)
+  }
+
+  async function addIncome({ date, accountId, category, name, amount }) {
+    const id      = crypto.randomUUID()
+    const amount_ = Math.round(amount * 100) / 100
+    incomes.value.push({ id, date, accountId, category, name: name.trim(), amount: amount_, type: 'entrata' })
+    await supabase.from('incomes').insert({
+      id, account_id: accountId, category, name: name.trim(), amount: amount_, type: 'entrata', date
+    })
+  }
+
+  async function updateIncome(id, data) {
+    const idx = incomes.value.findIndex(e => e.id === id)
+    if (idx === -1) return
+    const amount_ = Math.round(data.amount * 100) / 100
+    incomes.value[idx] = { ...incomes.value[idx], ...data, amount: amount_ }
+    await supabase.from('incomes').update({
+      account_id: data.accountId, category: data.category, name: data.name.trim(),
+      amount: amount_, date: data.date
+    }).eq('id', id)
+  }
+
+  async function deleteIncome(id) {
+    incomes.value = incomes.value.filter(e => e.id !== id)
+    await supabase.from('incomes').delete().eq('id', id)
   }
 
   async function updateAccounts(newAccounts) {
@@ -320,13 +388,15 @@ export const useFinancesStore = defineStore('finances', () => {
 
   return {
     // state
-    currentMonth, accounts, fixedExpenses, variableExpenses,
+    currentMonth, accounts, fixedExpenses, variableExpenses, incomes,
     categoryBudgets, monthlySavingsTransfer, loading,
     // derived
     mainAccount, savingsAccount, daysInMonth,
     monthVariableExpenses, fixedExpensesWithDate, fixedExpensesSortedByDay, allMonthExpenses,
     totalByCategory, totalExpenses, totalFixedExpenses, totalVariableExpenses,
     totalSalary, totalBalance, estimatedSavings, expensesByType, balanceAfterExpenses,
+    // entrate
+    monthIncomes, incomeByAccount, totalMonthIncomes, intesaIncomeTotal, revolutIncomeTotal,
     // INTESA
     intesaSalary, intesaFixedTotal, intesaVariableTotal,
     intesaFixedPaid, intesaFixedUpcoming, intesaFixedUpcomingTotal, intesaFixedPaidTotal,
@@ -338,9 +408,12 @@ export const useFinancesStore = defineStore('finances', () => {
     saldoCalcolatoRevolut, saldoPrevistoRevolut,
     // Pronostico
     pronosticoRisparmio,
+    // Stipendio
+    salaryArrivalDate, effectiveSalaryDay,
     // actions
     init, setCurrentMonth,
     addVariableExpense, updateVariableExpense, deleteVariableExpense,
+    addIncome, updateIncome, deleteIncome,
     updateAccounts, addFixedExpense, updateFixedExpense, deleteFixedExpense,
     updateCategoryBudgets, updateMonthlySavingsTransfer,
   }

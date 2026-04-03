@@ -18,6 +18,26 @@ function bankingDay(expense) {
   return d.getDate()
 }
 
+const DAYS_IT = ['domenica','lunedì','martedì','mercoledì','giovedì','venerdì','sabato']
+
+// Etichetta arrivo stipendio (es. "venerdì 31 marzo" se spostato, altrimenti "1 aprile")
+const salaryArrivalLabel = computed(() => {
+  const d = store.salaryArrivalDate
+  if (!d) return ''
+  const day   = d.getDate()
+  const dow   = DAYS_IT[d.getDay()]
+  const month = d.toLocaleString('it-IT', { month: 'long' })
+  return `${dow} ${day} ${month}`
+})
+
+// True se lo stipendio arriva in anticipo (cade nel mese precedente)
+const salaryShifted = computed(() => {
+  const d = store.salaryArrivalDate
+  if (!d) return false
+  const [, m] = store.currentMonth.split('-').map(Number)
+  return d.getMonth() + 1 !== m
+})
+
 // Percentuale budget giornaliero usata
 const budgetGiornalieroUsatoPct = computed(() => {
   if (store.budgetGiornaliero <= 0) return 100
@@ -77,6 +97,10 @@ const prevMonthLabel = computed(() =>
               <span>− Spese variabili registrate</span>
               <span>{{ fmt(store.intesaVariableTotal) }}</span>
             </div>
+            <div class="saldo-breakdown__row saldo-breakdown__row--in" v-if="store.intesaIncomeTotal > 0">
+              <span>＋ Entrate extra registrate</span>
+              <span>{{ fmt(store.intesaIncomeTotal) }}</span>
+            </div>
             <div class="saldo-breakdown__divider"></div>
             <!-- Spese fisse in arrivo -->
             <div v-for="e in store.intesaFixedUpcoming" :key="e.id" class="saldo-breakdown__row saldo-breakdown__row--upcoming">
@@ -105,6 +129,10 @@ const prevMonthLabel = computed(() =>
           <div class="next-compact-row">
             <span class="next-compact-label">＋ Stipendio</span>
             <span class="next-compact-val val-in">{{ fmt(store.intesaSalary) }}</span>
+          </div>
+          <div class="salary-arrival" :class="salaryShifted ? 'salary-arrival--shifted' : ''">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            {{ salaryShifted ? 'arriva venerdì ' : 'arriva ' }}{{ salaryArrivalLabel }}
           </div>
           <div class="next-compact-row">
             <span class="next-compact-label">－ Spese fisse</span>
@@ -398,6 +426,7 @@ const prevMonthLabel = computed(() =>
 }
 .saldo-breakdown__row span:last-child { font-variant-numeric: tabular-nums; font-weight: 500; }
 .saldo-breakdown__row--out span:last-child { color: var(--danger); }
+.saldo-breakdown__row--in  span:last-child { color: var(--success); }
 .saldo-breakdown__row--upcoming {
   color: var(--warning);
   font-size: 12px;
@@ -465,6 +494,21 @@ const prevMonthLabel = computed(() =>
   font-weight: 700;
 }
 .daily-note { font-size: 12px; color: var(--muted); }
+
+/* Salary arrival */
+.salary-arrival {
+  font-size: 11px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0 6px;
+  border-bottom: 1px solid var(--border);
+}
+.salary-arrival--shifted {
+  color: var(--warning);
+  font-weight: 600;
+}
 
 /* Summary cards */
 .summary-icon {
